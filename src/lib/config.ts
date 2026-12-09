@@ -55,3 +55,7 @@ export const REPO_URL = urls.repoUrl
 export const HERO_IMAGE_URL = `${urls.heroBase}#/image`
 export const HERO_VIDEO_URL = `${urls.heroBase}#/video`
 export const SIDENAV_URL = urls.sidenavUrl
+
+// The live site the generated snippets are pasted into. Preview-only: root-relative
+// image paths ('/portals/…') are shown from here so imported content renders.
+export const LIVE_SITE_ORIGIN = 'https://www.army.edu'
