@@ -34,7 +34,9 @@ loads, so the snippet ships no JavaScript. Every slide keeps one shape (21:9 to 
 An image that doesn't match is letterboxed with a blurred copy of itself or a solid
 color, so the slideshow never changes height. Each slide has an image, required alt
 text, an optional link (with "open in a new tab") and an optional caption, shown over
-the image or below it. Autoplay can be turned off or given an interval. The arrows are
+the image or below it. Autoplay can be turned off or given an interval. By default the width is capped at
+the largest size that doesn't stretch any image, filling narrower columns and
+centering in wider ones. A custom cap or full width is also available. The arrows are
 visible, and the indicators stay Bootstrap's thin bars.
 
 The editor flags low-resolution images and images that don't match the shape, and

@@ -18,6 +18,7 @@ import {
   DEFAULT_INTERVAL_SEC,
   MAX_SLIDES,
   clampInterval,
+  clampMaxWidth,
   safeSlideshowId,
   type GenerateSlideshowInput,
   type SlideContent,
@@ -82,6 +83,14 @@ function ratioFromCss(css: string): SlideRatio | undefined {
   if (!m) return undefined
   const r = `${m[1]}:${m[2]}` as SlideRatio
   return SLIDE_RATIOS.includes(r) ? r : undefined
+}
+
+// The carousel's own `#id{max-width:Npx;…}` rule (the only rule on the bare id).
+function maxWidthFromCss(css: string, id: string): number | null {
+  if (!id) return null
+  const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const m = css.match(new RegExp('#' + esc + '\\s*\\{[^}]*max-width:\\s*(\\d+)px'))
+  return m ? clampMaxWidth(parseInt(m[1], 10)) : null
 }
 
 function frameColorFromCss(css: string): string | undefined {
@@ -167,6 +176,7 @@ export function parseSlideshowHtml(html: string): SlideshowImport | null {
       captionPosition,
       autoplay,
       intervalSec,
+      maxWidthPx: hasStyle ? maxWidthFromCss(css, rootId) : null,
       slides: slides.slice(0, MAX_SLIDES),
     },
   }

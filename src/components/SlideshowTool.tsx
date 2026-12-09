@@ -6,7 +6,6 @@ import {
   coerceSlideshowSnapshot,
   makeDefaultSlide,
   newSlideshowId,
-  outputSlides,
   nearestRatio,
   ratiosMatch,
   SLIDE_RATIOS,
@@ -19,6 +18,14 @@ import {
   DEFAULT_LETTERBOX_COLOR,
   DEFAULT_CAPTION_POSITION,
   DEFAULT_INTERVAL_SEC,
+  DEFAULT_MAX_WIDTH_MODE,
+  DEFAULT_CUSTOM_MAX_WIDTH,
+  MIN_MAX_WIDTH,
+  MAX_MAX_WIDTH,
+  imageWidthLimit,
+  maxWidthForImages,
+  clampMaxWidth,
+  type MaxWidthMode,
   type SlideContent,
   type SlideRatio,
   type LetterboxMode,
@@ -59,6 +66,8 @@ function defaultSettings() {
     captionPosition: DEFAULT_CAPTION_POSITION,
     autoplay: true,
     intervalSec: DEFAULT_INTERVAL_SEC,
+    maxWidthMode: DEFAULT_MAX_WIDTH_MODE,
+    customMaxWidthPx: DEFAULT_CUSTOM_MAX_WIDTH,
   }
 }
 
@@ -68,6 +77,14 @@ function initialState(): SlideshowState {
 
 function toSnapshot(state: SlideshowState): SlideshowSnapshot {
   return { ...state, slides: state.slides.map(({ key: _key, ...c }) => c) }
+}
+
+// Generator input: the snapshot with its max-width mode resolved to px (or null).
+function toGenInput(state: SlideshowState, autoMaxWidth: number | null): GenerateSlideshowInput {
+  const { maxWidthMode, customMaxWidthPx, ...snap } = toSnapshot(state)
+  const maxWidthPx =
+    maxWidthMode === 'auto' ? autoMaxWidth : maxWidthMode === 'custom' ? clampMaxWidth(customMaxWidthPx) : null
+  return { ...snap, maxWidthPx }
 }
 
 function loadDraft(): SlideshowState {
@@ -92,6 +109,12 @@ const segBtn = (active: boolean) =>
 const LETTERBOX_OPTS: { id: LetterboxMode; label: string; blurb: string }[] = [
   { id: 'blur', label: 'Blur', blurb: 'A blurred copy of the image fills the bars (same file, no extra download).' },
   { id: 'color', label: 'Color', blurb: 'A solid color fills the bars.' },
+]
+
+const MAX_WIDTH_OPTS: { id: MaxWidthMode; label: string }[] = [
+  { id: 'auto', label: 'Fit images' },
+  { id: 'custom', label: 'Custom' },
+  { id: 'full', label: 'Full width' },
 ]
 
 const CAPTION_OPTS: { id: CaptionPosition; label: string; blurb: string }[] = [
@@ -136,6 +159,17 @@ function useImageInfo(urls: string[]): Record<string, ImageInfo> {
     return () => clearTimeout(t)
   }, [joined])
   return info
+}
+
+// Sizes of the slides' images that loaded (image-less or failed slides don't count).
+function measuredImages(slides: SlideContent[], info: Record<string, ImageInfo>): { w: number; h: number }[] {
+  const out: { w: number; h: number }[] = []
+  for (const s of slides) {
+    const u = checkableSrc(s.imageSrc)
+    const i = u ? info[u] : undefined
+    if (i?.status === 'ok') out.push({ w: i.w, h: i.h })
+  }
+  return out
 }
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -215,7 +249,8 @@ export function SlideshowTool() {
   const listRef = useRef<HTMLDivElement>(null)
   const scrollToEnd = useRef(false)
 
-  const { ratio, letterbox, letterboxColor, captionPosition, autoplay, intervalSec, slides } = state
+  const { ratio, letterbox, letterboxColor, captionPosition, autoplay, intervalSec, maxWidthMode, customMaxWidthPx, slides } =
+    state
 
   // ---- derived ----
   // Nothing typed into any slide and every setting at its default: safe to replace
@@ -224,15 +259,28 @@ export function SlideshowTool() {
   const isPristine =
     slides.every(s => !s.imageSrc && !s.imageAlt && !s.href && !s.newTab && !s.title && !s.text) &&
     (Object.keys(defaults) as (keyof typeof defaults)[]).every(k => state[k] === defaults[k])
-  const genInput: GenerateSlideshowInput = useMemo(() => toSnapshot(state), [state])
-  const outSlides = outputSlides(slides)
-  const hasSlides = outSlides.length > 0
-  // Slides with no image: placeholders in the preview, left out of the code.
-  const placeholderCount = slides.length - outSlides.length
-  const missingAlt = slides
-    .map((s, i) => (s.imageSrc.trim() && !s.imageAlt.trim() ? i + 1 : 0))
+  const srcs = slides.map(s => checkableSrc(s.imageSrc))
+  const imageInfo = useImageInfo(srcs.filter((u): u is string => u !== null))
+  const infoFor = (i: number): ImageInfo | undefined => {
+    const u = srcs[i]
+    return u ? imageInfo[u] : undefined
+  }
+
+  const measured = measuredImages(slides, imageInfo)
+  const stillMeasuring = srcs.some(u => u && (!imageInfo[u] || imageInfo[u].status === 'loading'))
+  // "Fit images": the widest the slideshow can be without stretching any image.
+  const autoMaxWidth = useMemo(() => maxWidthForImages(measuredImages(slides, imageInfo), ratio), [slides, imageInfo, ratio])
+
+  const genInput: GenerateSlideshowInput = useMemo(() => toGenInput(state, autoMaxWidth), [state, autoMaxWidth])
+  // Every slide needs an image and alt text; no code is generated until they all do.
+  // (Image-less slides still preview as placeholders.)
+  const missing = slides
+    .map((s, i) => {
+      const parts = [!s.imageSrc.trim() && 'image', !s.imageAlt.trim() && 'alt text'].filter(Boolean)
+      return parts.length ? `slide ${i + 1} (${parts.join(', ')})` : ''
+    })
     .filter(Boolean)
-  const isComplete = hasSlides && missingAlt.length === 0
+  const isComplete = missing.length === 0
 
   // The preview shows every slide (image-less ones as placeholders), so it can start
   // on exactly the slide being edited.
@@ -244,19 +292,10 @@ export function SlideshowTool() {
   )
   const html = useMemo(() => (isComplete ? generateSlideshowHtml(genInput) : ''), [isComplete, genInput])
 
-  const srcs = slides.map(s => checkableSrc(s.imageSrc))
-  const imageInfo = useImageInfo(srcs.filter((u): u is string => u !== null))
-  const infoFor = (i: number): ImageInfo | undefined => {
-    const u = srcs[i]
-    return u ? imageInfo[u] : undefined
-  }
-
   // Suggest a ratio when most loaded images share one that isn't the current ratio.
   // (Cheap — a handful of slides — so it's computed each render.)
   const ratioSuggestion = ((): { ratio: SlideRatio; count: number; total: number } | null => {
-    const loaded = srcs
-      .map(u => (u ? imageInfo[u] : undefined))
-      .filter((x): x is Extract<ImageInfo, { status: 'ok' }> => x?.status === 'ok')
+    const loaded = measured
     if (loaded.length === 0) return null
     const counts = new Map<SlideRatio, number>()
     for (const { w, h } of loaded) {
@@ -383,8 +422,17 @@ export function SlideshowTool() {
     }
   }
 
-  const applyImport = ({ input }: SlideshowImport) => {
-    setState({ ...input, id: input.id ?? newSlideshowId(), slides: input.slides.map(makeSlide) })
+  const applyImport = ({ input, generated }: SlideshowImport) => {
+    const { maxWidthPx, ...rest } = input
+    setState({
+      ...rest,
+      id: input.id ?? newSlideshowId(),
+      // A cap in the pasted code comes back as a custom width. No cap means this
+      // tool's output was full width; an older carousel gets the no-stretch default.
+      maxWidthMode: maxWidthPx != null ? 'custom' : generated ? 'full' : DEFAULT_MAX_WIDTH_MODE,
+      customMaxWidthPx: maxWidthPx ?? DEFAULT_CUSTOM_MAX_WIDTH,
+      slides: input.slides.map(makeSlide),
+    })
     setFocusIdx(0)
     setCopied(false)
   }
@@ -397,10 +445,23 @@ export function SlideshowTool() {
       return [{ tone: 'warn', text: 'This image didn’t load. Check the URL (paths starting with /portals/… are loaded from www.army.edu).' }]
     }
     const out: { tone: 'warn' | 'info'; text: string }[] = []
-    if (info.w < MIN_SHARP_WIDTH) {
+    // How wide the slideshow can get before this image is shown larger than its size.
+    const limit = imageWidthLimit(info.w, info.h, ratio)
+    const want = `Use one at least ${MIN_SHARP_WIDTH.toLocaleString()}px wide`
+    if (maxWidthMode === 'full' && limit < MIN_SHARP_WIDTH) {
+      out.push({ tone: 'warn', text: `Only ${info.w}px wide, so it’ll look soft stretched across a full-width slideshow. ${want}.` })
+    } else if (maxWidthMode === 'custom' && limit < clampMaxWidth(customMaxWidthPx)) {
       out.push({
         tone: 'warn',
-        text: `Only ${info.w}px wide, so it’ll look soft stretched across the slideshow. Use an image at least ${MIN_SHARP_WIDTH.toLocaleString()}px wide.`,
+        text: `Only ${info.w}px wide, so it’ll be stretched in a slideshow up to ${clampMaxWidth(customMaxWidthPx)}px wide. ${want}, or lower the max width.`,
+      })
+    } else if (maxWidthMode === 'auto' && limit < MIN_SHARP_WIDTH) {
+      out.push({
+        tone: 'warn',
+        text:
+          limit === autoMaxWidth
+            ? `Only ${info.w}px wide. As the smallest image, it holds the slideshow to ${limit}px wide. ${want} so it can fill the column.`
+            : `Only ${info.w}px wide. ${want} so the slideshow can fill the column.`,
       })
     }
     if (!ratiosMatch(info.w / info.h, ratio)) {
@@ -483,7 +544,69 @@ export function SlideshowTool() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
-          <SectionLabel number={2} title="Captions" done={true} />
+          <SectionLabel number={2} title="Max width" done={true} />
+          <div className="flex gap-1.5">
+            {MAX_WIDTH_OPTS.map(o => (
+              <button key={o.id} type="button" onClick={() => set({ maxWidthMode: o.id })} className={segBtn(maxWidthMode === o.id)}>
+                {o.label}
+              </button>
+            ))}
+          </div>
+          {maxWidthMode === 'auto' && (
+            <p className="mt-2 text-xs text-gray-400">
+              {autoMaxWidth != null ? (
+                <>
+                  Up to <span className="font-medium text-gray-600">{autoMaxWidth.toLocaleString()}px</span> wide, the
+                  largest size that doesn’t stretch any image. Fills narrower columns; centered in wider ones.
+                  {stillMeasuring && ' (Still measuring some images.)'}
+                </>
+              ) : stillMeasuring ? (
+                'Measuring the images…'
+              ) : (
+                'No images could be measured yet, so for now it fills its column.'
+              )}
+            </p>
+          )}
+          {maxWidthMode === 'custom' && (
+            <div className="mt-2">
+              <label className="block text-xs font-medium text-gray-700 mb-1">Max width (px)</label>
+              <input
+                type="number"
+                step="10"
+                min={MIN_MAX_WIDTH}
+                max={MAX_MAX_WIDTH}
+                value={customMaxWidthPx}
+                onChange={e => set({ customMaxWidthPx: parseFloat(e.target.value) })}
+                onBlur={() => set({ customMaxWidthPx: clampMaxWidth(customMaxWidthPx) })}
+                className={inputCls}
+              />
+              {autoMaxWidth != null && autoMaxWidth !== clampMaxWidth(customMaxWidthPx) && (
+                <div className="mt-2 rounded-lg bg-blue-50 border border-blue-200 px-2.5 py-1.5 text-xs text-blue-800 flex items-center gap-2">
+                  <span className="flex-1">
+                    The smallest image allows {autoMaxWidth.toLocaleString()}px without stretching.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => set({ customMaxWidthPx: autoMaxWidth })}
+                    className="px-2 py-0.5 rounded bg-blue-600 text-white font-medium hover:bg-blue-700 whitespace-nowrap"
+                  >
+                    Use {autoMaxWidth.toLocaleString()}px
+                  </button>
+                </div>
+              )}
+              <p className="mt-2 text-xs text-gray-400">Fills narrower columns; centered in wider ones.</p>
+            </div>
+          )}
+          {maxWidthMode === 'full' && (
+            <p className="mt-2 text-xs text-gray-400">
+              Always fills its column, however wide.
+              {autoMaxWidth != null && ` Images stretch past ${autoMaxWidth.toLocaleString()}px.`}
+            </p>
+          )}
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+          <SectionLabel number={3} title="Captions" done={true} />
           <div className="flex gap-2">
             {CAPTION_OPTS.map(o => (
               <button
@@ -500,7 +623,7 @@ export function SlideshowTool() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
-          <SectionLabel number={3} title="Autoplay" done={true} />
+          <SectionLabel number={4} title="Autoplay" done={true} />
           <label className="flex items-center gap-2 text-xs font-medium text-gray-700">
             <input type="checkbox" checked={autoplay} onChange={e => set({ autoplay: e.target.checked })} />
             Advance slides automatically
@@ -532,7 +655,7 @@ export function SlideshowTool() {
           so the preview stays in view while editing ── */}
       <div className="w-full xl:w-96 shrink-0 xl:sticky xl:top-4">
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 flex flex-col xl:max-h-[calc(100vh-10.5rem)]">
-          <SectionLabel number={4} title={`Slides (${slides.length})`} done={isComplete} />
+          <SectionLabel number={5} title={`Slides (${slides.length})`} done={isComplete} />
           <div ref={listRef} className="space-y-3 min-h-0 flex-1 xl:overflow-y-auto overscroll-contain -mx-1 px-1 py-0.5">
             {slides.map((slide, i) => {
               const warnings = slideWarnings(i)
@@ -590,7 +713,7 @@ export function SlideshowTool() {
                         type="text"
                         value={slide.imageSrc}
                         onChange={e => updateSlide(slide.key, { imageSrc: e.target.value })}
-                        placeholder="Image URL (/Portals/… or https://…)"
+                        placeholder="Image URL (/Portals/… or https://…) *"
                         aria-label={`Slide ${i + 1} image URL`}
                         className={`${inputCls} font-mono`}
                       />
@@ -673,7 +796,7 @@ export function SlideshowTool() {
           >
             + Add slide
           </button>
-          <p className="mt-2 shrink-0 text-xs text-gray-400">Slides without an image are left out. Captions are optional, per slide.</p>
+          <p className="mt-2 shrink-0 text-xs text-gray-400">Each slide needs an image and alt text. Links and captions are optional.</p>
         </div>
       </div>
       {/* ── END COLUMN 2 ── */}
@@ -707,21 +830,10 @@ export function SlideshowTool() {
             </button>
           </div>
           <ScaledPreview srcDoc={previewHtml} title="Slideshow live preview" width={CANVAS[device]} boxClass="bg-white" />
-          {placeholderCount > 0 && (
-            <div className="px-3 py-1.5 bg-gray-50 border-t border-gray-200 text-xs text-gray-600">
-              {placeholderCount === slides.length
-                ? 'Showing placeholders. Add an image to a slide to start building the code.'
-                : `${placeholderCount} slide${placeholderCount === 1 ? ' has' : 's have'} no image yet. ${placeholderCount === 1 ? 'It shows' : 'They show'} as a placeholder here and ${placeholderCount === 1 ? 'is' : 'are'} left out of the code.`}
-            </div>
-          )}
         </div>
         {/* HTML output, below the preview */}
-        <div
-          className={`bg-white rounded-xl shadow-sm border border-gray-100 p-4 transition-opacity ${
-            isComplete ? 'opacity-100' : 'opacity-50'
-          } mt-4`}
-        >
-          <SectionLabel number={5} title="Your HTML code" done={false} />
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mt-4">
+          <SectionLabel number={6} title="Your HTML code" done={false} />
           {isComplete ? (
             <>
               <p className="text-xs text-gray-500 mb-3">Copy and paste into your DNN Text/HTML module.</p>
@@ -747,9 +859,7 @@ export function SlideshowTool() {
             </>
           ) : (
             <p className="text-xs text-gray-400">
-              {!hasSlides
-                ? 'Add at least one slide with an image to generate the code.'
-                : `Add alt text to slide ${missingAlt.join(', ')} to generate the code.`}
+              Every slide needs an image and alt text. Still missing: {missing.join('; ')}.
             </p>
           )}
           <div className="mt-3 flex justify-end gap-2">

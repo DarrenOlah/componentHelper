@@ -26,6 +26,13 @@ export type LetterboxMode = (typeof LETTERBOX_MODES)[number]
 export const CAPTION_POSITIONS = ['overlay', 'below'] as const
 export type CaptionPosition = (typeof CAPTION_POSITIONS)[number]
 
+// How wide the slideshow may get. It always fills its column up to the cap and is
+// centered beyond it. 'auto' caps it at the largest width that doesn't stretch any
+// image (measured in the editor, see maxWidthForImages); 'custom' is a fixed px cap;
+// 'full' fills the column at any width.
+export const MAX_WIDTH_MODES = ['auto', 'custom', 'full'] as const
+export type MaxWidthMode = (typeof MAX_WIDTH_MODES)[number]
+
 export interface SlideContent {
   imageSrc: string
   imageAlt: string
@@ -47,6 +54,9 @@ export interface GenerateSlideshowInput {
   captionPosition: CaptionPosition
   autoplay: boolean
   intervalSec: number
+  // Resolved cap in px (centered), or null to fill the column. The editor resolves
+  // its MaxWidthMode to this before generating.
+  maxWidthPx: number | null
   slides: SlideContent[]
 }
 
@@ -72,6 +82,10 @@ export const DEFAULT_CAPTION_POSITION: CaptionPosition = 'overlay'
 export const DEFAULT_INTERVAL_SEC = 5
 export const MIN_INTERVAL_SEC = 2
 export const MAX_INTERVAL_SEC = 30
+export const DEFAULT_MAX_WIDTH_MODE: MaxWidthMode = 'auto'
+export const DEFAULT_CUSTOM_MAX_WIDTH = 1000
+export const MIN_MAX_WIDTH = 200
+export const MAX_MAX_WIDTH = 4000
 // Images narrower than this look soft at the desktop content width (~1,018px).
 export const MIN_SHARP_WIDTH = 1000
 // Ratios within this fraction of the slideshow's count as a match (no letterbox warning).
@@ -123,6 +137,24 @@ export function ratiosMatch(value: number, ratio: SlideRatio): boolean {
   return Math.abs(value / ratioValue(ratio) - 1) <= RATIO_TOLERANCE
 }
 
+export function clampMaxWidth(px: number): number {
+  const v = Number.isFinite(px) ? px : DEFAULT_CUSTOM_MAX_WIDTH
+  return Math.round(Math.min(Math.max(v, MIN_MAX_WIDTH), MAX_MAX_WIDTH))
+}
+
+// The widest a slideshow of `ratio` can be before this image is shown larger than its
+// natural size. A wider image is fitted by width (limit = its width); a narrower one
+// is fitted by height, so the frame can be wider: limit = its height × the ratio.
+export function imageWidthLimit(w: number, h: number, ratio: SlideRatio): number {
+  return Math.floor(w * Math.max(1, ratioValue(ratio) / (w / h)))
+}
+
+// 'auto' max width: the smallest per-image limit, or null when nothing was measured.
+export function maxWidthForImages(images: { w: number; h: number }[], ratio: SlideRatio): number | null {
+  const limits = images.filter(i => i.w > 0 && i.h > 0).map(i => imageWidthLimit(i.w, i.h, ratio))
+  return limits.length ? Math.min(...limits) : null
+}
+
 export function clampInterval(sec: number): number {
   const v = Number.isFinite(sec) ? Math.min(Math.max(sec, MIN_INTERVAL_SEC), MAX_INTERVAL_SEC) : DEFAULT_INTERVAL_SEC
   return Math.round(v * 2) / 2 // half-second steps
@@ -162,13 +194,18 @@ function buildCss(id: string, input: GenerateSlideshowInput, slides: SlideConten
   const captions = slides.some(hasCaption)
   const multi = slides.length > 1
 
-  const rules = [
+  const rules: string[] = []
+  if (input.maxWidthPx != null) {
+    // Fills the column up to the cap, centered beyond it.
+    rules.push(`${s}{max-width:${clampMaxWidth(input.maxWidthPx)}px;margin-left:auto;margin-right:auto}`)
+  }
+  rules.push(
     // Every slide is the same shape; the image is fit inside it (letterboxed when
     // its ratio differs) instead of setting the slideshow's height.
     `${s} .ss-frame{position:relative;aspect-ratio:${w}/${h};overflow:hidden;background:${bg}}`,
     `${s} .ss-frame a,${s} .ss-frame img{position:absolute;top:0;left:0;width:100%;height:100%}`,
     `${s} .ss-frame img{object-fit:contain}`,
-  ]
+  )
   if (input.letterbox === 'blur') {
     rules.push(`${s} .ss-frame .ss-bg{object-fit:cover;filter:blur(20px);transform:scale(1.15)}`)
   }
@@ -208,7 +245,7 @@ function buildCss(id: string, input: GenerateSlideshowInput, slides: SlideConten
 // A mid-gray (so Bootstrap's white bars and arrows show as they would on a photo),
 // diagonally striped SVG drawn at the slideshow's own ratio (edge to edge — the
 // area a photo fills; no inset border to suggest otherwise), labeled with the
-// slide number and "not in the code yet" — so it reshapes with the Shape setting and
+// slide number and "Add an image" — so it reshapes with the Shape setting and
 // can't be mistaken for a real image. Preview only (see RenderOptions.placeholders).
 export function placeholderSvg(ratio: SlideRatio, slideNumber: number): string {
   const [rw, rh] = ratioParts(ratio)
@@ -222,7 +259,7 @@ export function placeholderSvg(ratio: SlideRatio, slideNumber: number): string {
     `<rect width='${w}' height='${h}' fill='url(#s)'/>` +
     `<g font-family='Arial,Helvetica,sans-serif' text-anchor='middle' fill='#f3f4f6'>` +
     `<text x='${w / 2}' y='${Math.round(h / 2)}' font-size='${fs}' font-weight='bold'>Slide ${slideNumber}</text>` +
-    `<text x='${w / 2}' y='${Math.round(h / 2 + fs * 0.85)}' font-size='${Math.round(fs * 0.4)}'>Add an image (not in the code yet)</text>` +
+    `<text x='${w / 2}' y='${Math.round(h / 2 + fs * 0.85)}' font-size='${Math.round(fs * 0.4)}'>Add an image</text>` +
     `</g></svg>`
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
@@ -345,8 +382,12 @@ ${generateSlideshowHtml(input, { assetOrigin: LIVE_SITE_ORIGIN, ...opts })}
 // localStorage I/O lives in the component; these pure helpers validate whatever was
 // read back, so a stale or hand-edited blob can never crash the tool.
 
-// The editable state: the unit the autosave draft stores.
-export type SlideshowSnapshot = GenerateSlideshowInput
+// The editable state: the unit the autosave draft stores. It keeps the max-width
+// *mode* (the generator input carries only the resolved px).
+export interface SlideshowSnapshot extends Omit<GenerateSlideshowInput, 'maxWidthPx'> {
+  maxWidthMode: MaxWidthMode
+  customMaxWidthPx: number
+}
 
 function isObj(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null
@@ -380,6 +421,9 @@ export function coerceSlideshowSnapshot(raw: unknown): SlideshowSnapshot | null 
     captionPosition: oneOf(raw.captionPosition, CAPTION_POSITIONS, DEFAULT_CAPTION_POSITION),
     autoplay: typeof raw.autoplay === 'boolean' ? raw.autoplay : true,
     intervalSec: typeof raw.intervalSec === 'number' ? clampInterval(raw.intervalSec) : DEFAULT_INTERVAL_SEC,
+    maxWidthMode: oneOf(raw.maxWidthMode, MAX_WIDTH_MODES, DEFAULT_MAX_WIDTH_MODE),
+    customMaxWidthPx:
+      typeof raw.customMaxWidthPx === 'number' ? clampMaxWidth(raw.customMaxWidthPx) : DEFAULT_CUSTOM_MAX_WIDTH,
     slides: raw.slides.slice(0, MAX_SLIDES).map(coerceSlide),
   }
 }

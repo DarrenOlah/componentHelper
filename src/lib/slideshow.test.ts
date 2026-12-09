@@ -10,6 +10,8 @@ import {
   newSlideshowId,
   makeDefaultSlide,
   placeholderSvg,
+  imageWidthLimit,
+  maxWidthForImages,
   MAX_SLIDES,
   type GenerateSlideshowInput,
   type SlideContent,
@@ -30,6 +32,7 @@ const base: GenerateSlideshowInput = {
   captionPosition: 'overlay',
   autoplay: true,
   intervalSec: 5,
+  maxWidthPx: null,
   slides: [slide(), slide({ imageSrc: 'https://media.defense.gov/b.png', imageAlt: 'Beta' })],
 }
 
@@ -208,7 +211,16 @@ describe('helpers', () => {
 
 describe('coerceSlideshowSnapshot', () => {
   it('round-trips a valid snapshot', () => {
-    expect(coerceSlideshowSnapshot(JSON.parse(JSON.stringify(base)))).toEqual(base)
+    const snap = { ...base, maxWidthPx: undefined, maxWidthMode: 'custom', customMaxWidthPx: 800 }
+    delete snap.maxWidthPx
+    expect(coerceSlideshowSnapshot(JSON.parse(JSON.stringify(snap)))).toEqual(snap)
+  })
+
+  it('defaults the max width to auto (no stretching) for older drafts', () => {
+    const out = coerceSlideshowSnapshot({ slides: [] })!
+    expect(out.maxWidthMode).toBe('auto')
+    expect(out.customMaxWidthPx).toBe(1000)
+    expect(coerceSlideshowSnapshot({ slides: [], maxWidthMode: 'x', customMaxWidthPx: 5 })!.customMaxWidthPx).toBe(200)
   })
 
   it('repairs a junk blob field by field', () => {
@@ -245,7 +257,7 @@ describe('preview placeholders', () => {
     expect(html).toContain('data-slide-to="2"')
     expect(html).toContain(encodeURIComponent('Slide 1</text>'))
     expect(html).toContain(encodeURIComponent('Slide 3</text>'))
-    expect(html).toContain(encodeURIComponent('not in the code yet'))
+    expect(html).toContain(encodeURIComponent('Add an image</text>'))
     // No blurred backdrop for a placeholder.
     expect(html.match(/class="ss-bg"/g)).toHaveLength(1)
   })
@@ -253,7 +265,7 @@ describe('preview placeholders', () => {
   it('never reaches the copy output', () => {
     const html = generateSlideshowHtml(empty)
     expect(html.match(/class="carousel-item/g)).toHaveLength(1)
-    expect(html).not.toContain(encodeURIComponent('not in the code yet'))
+    expect(html).not.toContain(encodeURIComponent('Add an image'))
     expect(html).not.toContain('data:image/svg+xml')
   })
 
@@ -265,5 +277,28 @@ describe('preview placeholders', () => {
   it('the preview document turns placeholders on only when asked', () => {
     expect(generateSlideshowPreviewHtml(empty, { placeholders: true })).toContain('data:image/svg+xml')
     expect(generateSlideshowPreviewHtml(empty)).not.toContain('data:image/svg+xml')
+  })
+})
+
+describe('max width', () => {
+  it('caps and centers the slideshow when set', () => {
+    expect(gen({ maxWidthPx: 799 })).toContain('#ss-test01{max-width:799px;margin-left:auto;margin-right:auto}')
+    expect(gen({ maxWidthPx: 50 })).toContain('max-width:200px;')
+    expect(gen()).not.toContain('max-width')
+  })
+
+  it('per-image limit: width when fitted by width, height × ratio when fitted by height', () => {
+    expect(imageWidthLimit(1600, 900, '16:9')).toBe(1600)
+    expect(imageWidthLimit(400, 267, '3:2')).toBe(400)
+    // A 3:2 image in a 16:9 frame is fitted by height: 267 × 16/9 ≈ 474.
+    expect(imageWidthLimit(400, 267, '16:9')).toBe(474)
+    // A 16:9 image in a 4:3 frame is fitted by width.
+    expect(imageWidthLimit(1600, 900, '4:3')).toBe(1600)
+  })
+
+  it('auto = the smallest per-image limit, or null when nothing was measured', () => {
+    expect(maxWidthForImages([{ w: 1600, h: 900 }, { w: 799, h: 533 }, { w: 3200, h: 1800 }], '3:2')).toBe(799)
+    expect(maxWidthForImages([], '16:9')).toBeNull()
+    expect(maxWidthForImages([{ w: 0, h: 0 }], '16:9')).toBeNull()
   })
 })

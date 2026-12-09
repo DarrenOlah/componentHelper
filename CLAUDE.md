@@ -95,7 +95,13 @@ The repo/app name is `componentHelper`; the working folder is `audienceHelper`.
   (`display:block; visibility:hidden` on inactive ones — Bootstrap's float stack already
   overlaps them) so the slideshow is always as tall as its tallest slide; indicators and
   arrows are pinned to the image with a %-margin / `aspect-ratio`. The thin-bar indicators
-  are Bootstrap's defaults on purpose — don't restyle them. Autoplay off is
+  are Bootstrap's defaults on purpose — don't restyle them. **Max width** (generator input
+  `maxWidthPx`, emitted as `#id{max-width:…;margin:auto}` — fills narrower columns,
+  centered in wider ones): the editor's default mode `auto` ("Fit images") resolves it to
+  the largest width that stretches no image — per image `imageWidthLimit` = its width, or
+  height × ratio when it's fitted by height — minimum over the measured images
+  (`maxWidthForImages`); `custom` is a fixed px; `full` emits no cap. The snapshot stores
+  the mode (`maxWidthMode`, `customMaxWidthPx`), not the resolved px. Autoplay off is
   `data-interval="false"` (keep `data-ride` so swipe works). A pause/play toggle was
   dropped deliberately: Bootstrap's `data-slide="pause"`/`"cycle"` work from markup, but a
   single toggle that shows its state needs JS, and two buttons were rejected.
@@ -114,7 +120,7 @@ The repo/app name is `componentHelper`; the working folder is `audienceHelper`.
   from `LIVE_SITE_ORIGIN` (`config.ts`) in the preview only. Slides with no image show
   in the preview as a numbered placeholder SVG drawn at the chosen ratio
   (`RenderOptions.placeholders`); they are **never** stored in state or emitted in the
-  copy output (tested), and the copy stays gated until a slide has a real image.
+  copy output (tested). No code is shown until **every** slide has an image and alt text.
 - `public/vendor/` — **preview-only** Bootstrap 4.3.1 (`bootstrap.min.css`,
   `bootstrap.bundle.min.js`) and jQuery 3.7.1, copied from the npm packages to match the
   live site's versions. Never referenced by copy output; update if the skin upgrades.

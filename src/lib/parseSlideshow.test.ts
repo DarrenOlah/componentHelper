@@ -11,6 +11,7 @@ const base: GenerateSlideshowInput = {
   captionPosition: 'overlay',
   autoplay: true,
   intervalSec: 5,
+  maxWidthPx: null,
   slides: [
     { ...makeDefaultSlide(), imageSrc: '/portals/153/a.jpg?ver=x%3d%3d', imageAlt: 'Alpha & co' },
     {
@@ -45,6 +46,7 @@ describe('parseSlideshowHtml — round-trips generated HTML', () => {
       letterboxColor: '#221F20',
       captionPosition: 'below',
       autoplay: false,
+      maxWidthPx: 799,
     })
     expect(out!.input).toEqual(input)
   })
