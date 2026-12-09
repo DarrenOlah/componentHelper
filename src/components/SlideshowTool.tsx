@@ -81,12 +81,13 @@ function toSnapshot(state: SlideshowState): SlideshowSnapshot {
   return { ...state, slides: state.slides.map(({ key: _key, ...c }) => c) }
 }
 
-// Generator input: the snapshot with its max-width mode resolved to px (or null).
-function toGenInput(state: SlideshowState, autoMaxWidth: number | null): GenerateSlideshowInput {
+// Generator input: the snapshot with its max-width mode resolved to px (or null),
+// plus whether every image is known to fit the shape (then no letterbox is emitted).
+function toGenInput(state: SlideshowState, autoMaxWidth: number | null, imagesFit: boolean): GenerateSlideshowInput {
   const { maxWidthMode, customMaxWidthPx, ...snap } = toSnapshot(state)
   const maxWidthPx =
     maxWidthMode === 'auto' ? autoMaxWidth : maxWidthMode === 'custom' ? clampMaxWidth(customMaxWidthPx) : null
-  return { ...snap, maxWidthPx }
+  return { ...snap, maxWidthPx, imagesFit }
 }
 
 function loadDraft(): SlideshowState {
@@ -273,7 +274,21 @@ export function SlideshowTool() {
   // "Fit images": the widest the slideshow can be without stretching any image.
   const autoMaxWidth = useMemo(() => maxWidthForImages(measuredImages(slides, imageInfo), ratio), [slides, imageInfo, ratio])
 
-  const genInput: GenerateSlideshowInput = useMemo(() => toGenInput(state, autoMaxWidth), [state, autoMaxWidth])
+  // Every slide's image loaded and matches the shape, so nothing is letterboxed and the
+  // letterbox setting is left out of the code. Unmeasured images (loading, failed, or a
+  // relative path) can't be vouched for, so they keep the letterbox.
+  const imagesFit =
+    slides.some(s => s.imageSrc.trim()) &&
+    slides.every((s, i) => {
+      if (!s.imageSrc.trim()) return true // a preview placeholder, drawn at the shape
+      const info = infoFor(i)
+      return info?.status === 'ok' && ratiosMatch(info.w / info.h, ratio)
+    })
+
+  const genInput: GenerateSlideshowInput = useMemo(
+    () => toGenInput(state, autoMaxWidth, imagesFit),
+    [state, autoMaxWidth, imagesFit],
+  )
   // Every slide needs an image and alt text; no code is generated until they all do.
   // (Image-less slides still preview as placeholders.)
   const missing = slides
@@ -545,6 +560,11 @@ export function SlideshowTool() {
             ))}
           </div>
           <p className="mt-2 text-xs text-gray-400">{LETTERBOX_OPTS.find(o => o.id === letterbox)?.blurb}</p>
+          {imagesFit && (
+            <p className="mt-2 rounded-lg bg-green-50 border border-green-200 px-2.5 py-1.5 text-xs text-green-800">
+              Every image fits the {ratio} shape, so nothing is letterboxed and this setting isn’t in the code.
+            </p>
+          )}
           {letterbox === 'color' && (
             <div className="mt-3">
               <ColorField

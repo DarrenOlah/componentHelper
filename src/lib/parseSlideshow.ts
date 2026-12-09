@@ -13,6 +13,7 @@
 import {
   SLIDE_RATIOS,
   DEFAULT_RATIO,
+  DEFAULT_LETTERBOX,
   DEFAULT_LETTERBOX_COLOR,
   DEFAULT_CAPTION_POSITION,
   DEFAULT_INTERVAL_SEC,
@@ -159,7 +160,14 @@ export function parseSlideshowHtml(html: string): SlideshowImport | null {
       : 'below'
     : DEFAULT_CAPTION_POSITION
 
-  const letterbox = !generated || scope.querySelector('.ss-bg') ? 'blur' : 'color'
+  // A backdrop image means blur. Without one: a frame color in the <style> means
+  // color; a <style> with no frame color means every image fit, so the code carried no
+  // letterbox setting → the default. (Markup only can't tell → color, as before.)
+  const letterbox = !generated || scope.querySelector('.ss-bg')
+    ? 'blur'
+    : !hasStyle || frameColorFromCss(css)
+      ? 'color'
+      : DEFAULT_LETTERBOX
   const rootId = root?.getAttribute('id') ?? ''
 
   return {

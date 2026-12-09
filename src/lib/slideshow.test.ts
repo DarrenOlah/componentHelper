@@ -80,6 +80,18 @@ describe('generateSlideshowHtml — structure', () => {
     expect(html).toContain('background:#221F20}')
   })
 
+  it('images that all fit: the letterbox setting changes nothing in the code', () => {
+    const blur = gen({ imagesFit: true })
+    const color = gen({ imagesFit: true, letterbox: 'color', letterboxColor: '#221F20' })
+    expect(color).toBe(blur)
+    expect(blur).not.toContain('ss-bg')
+    expect(blur).not.toContain('background:#')
+    expect(blur).not.toContain('blur(')
+    expect(blur).toContain('#ss-test01 .ss-frame{position:relative;aspect-ratio:16/9;overflow:hidden}')
+    // Covers the frame, so a within-tolerance mismatch can't leave a hairline bar.
+    expect(blur).toContain('#ss-test01 .ss-frame img{object-fit:cover}')
+  })
+
   it('autoplay off → data-interval="false" (still data-ride, so swipe works)', () => {
     expect(gen({ autoplay: false })).toContain('data-ride="carousel" data-interval="false"')
   })

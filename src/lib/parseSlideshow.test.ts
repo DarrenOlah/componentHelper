@@ -76,6 +76,12 @@ describe('parseSlideshowHtml — round-trips generated HTML', () => {
     expect(out.input.slides).toHaveLength(1)
   })
 
+  it('code with no letterbox (every image fit) imports the default letterbox', () => {
+    const out = parseSlideshowHtml(generateSlideshowHtml({ ...base, letterbox: 'color', imagesFit: true }))!
+    expect(out.input.letterbox).toBe('blur')
+    expect(out.input.letterboxColor).toBe('#000000')
+  })
+
   it('rejects unsafe colors in a hand-edited style block', () => {
     const html = generateSlideshowHtml({ ...base, letterbox: 'color', letterboxColor: '#123456' }).replace(
       'background:#123456',

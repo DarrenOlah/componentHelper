@@ -102,7 +102,10 @@ The repo/app name is `componentHelper`; the working folder is `audienceHelper`.
   it — **no script ships**) plus one id-scoped `<style>`. Every slide shares one
   `aspect-ratio` frame and the image is `object-fit: contain`, so a mismatched image is
   letterboxed (blurred `.ss-bg` copy of the same file, or a solid color) instead of
-  changing the height. "Captions below" keeps every `.carousel-item` laid out
+  changing the height. When the editor has measured **every** image and each matches the
+  ratio, it passes `imagesFit` (resolved like `maxWidthPx`, never stored): the letterbox
+  setting then emits nothing (no `.ss-bg`, no frame background) and the image uses
+  `object-fit: cover`. "Captions below" keeps every `.carousel-item` laid out
   (`display:block; visibility:hidden` on inactive ones — Bootstrap's float stack already
   overlaps them) so the slideshow is always as tall as its tallest slide; indicators and
   arrows are pinned to the image with a %-margin / `aspect-ratio`. The thin-bar indicators

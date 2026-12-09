@@ -51,6 +51,12 @@ export interface GenerateSlideshowInput {
   ratio: SlideRatio
   letterbox: LetterboxMode
   letterboxColor: string
+  // Every image is known to match `ratio` (measured in the editor, see ratiosMatch):
+  // nothing is letterboxed, so the letterbox setting emits nothing — no backdrop
+  // image, no frame color — and the image covers the frame (cropping at most the
+  // RATIO_TOLERANCE sliver instead of leaving a hairline bar). Not stored; the
+  // editor resolves it before generating, like maxWidthPx.
+  imagesFit?: boolean
   captionPosition: CaptionPosition
   autoplay: boolean
   intervalSec: number
@@ -190,6 +196,7 @@ function buildCss(id: string, input: GenerateSlideshowInput, slides: SlideConten
   const s = `#${id}`
   const [w, h] = ratioParts(input.ratio)
   const pct = num((h / w) * 100) // frame height as a % of the slideshow's width
+  const fit = input.imagesFit === true
   const bg = input.letterbox === 'color' ? safeColor(input.letterboxColor, DEFAULT_LETTERBOX_COLOR) : DEFAULT_LETTERBOX_COLOR
   const captions = slides.some(hasCaption)
   const multi = slides.length > 1
@@ -202,11 +209,11 @@ function buildCss(id: string, input: GenerateSlideshowInput, slides: SlideConten
   rules.push(
     // Every slide is the same shape; the image is fit inside it (letterboxed when
     // its ratio differs) instead of setting the slideshow's height.
-    `${s} .ss-frame{position:relative;aspect-ratio:${w}/${h};overflow:hidden;background:${bg}}`,
+    `${s} .ss-frame{position:relative;aspect-ratio:${w}/${h};overflow:hidden${fit ? '' : `;background:${bg}`}}`,
     `${s} .ss-frame a,${s} .ss-frame img{position:absolute;top:0;left:0;width:100%;height:100%}`,
-    `${s} .ss-frame img{object-fit:contain}`,
+    `${s} .ss-frame img{object-fit:${fit ? 'cover' : 'contain'}}`,
   )
-  if (input.letterbox === 'blur') {
+  if (input.letterbox === 'blur' && !fit) {
     rules.push(`${s} .ss-frame .ss-bg{object-fit:cover;filter:blur(20px);transform:scale(1.15)}`)
   }
   if (multi) {
@@ -277,7 +284,7 @@ function slideMarkup(
     placeholder ? placeholderSvg(input.ratio, index + 1) : resolveSrc(safeImageSrc(slide.imageSrc), opts.assetOrigin),
   )
   const alt = escapeHtmlAttr(slide.imageAlt.trim())
-  const bg = input.letterbox === 'blur' && !placeholder ? `\n        <img class="ss-bg" src="${src}" alt="" />` : ''
+  const bg = input.letterbox === 'blur' && !input.imagesFit && !placeholder ? `\n        <img class="ss-bg" src="${src}" alt="" />` : ''
 
   let img = `<img src="${src}" alt="${alt}" />`
   const href = safeHref(slide.href)
@@ -383,8 +390,9 @@ ${generateSlideshowHtml(input, { assetOrigin: LIVE_SITE_ORIGIN, ...opts })}
 // read back, so a stale or hand-edited blob can never crash the tool.
 
 // The editable state: the unit the autosave draft stores. It keeps the max-width
-// *mode* (the generator input carries only the resolved px).
-export interface SlideshowSnapshot extends Omit<GenerateSlideshowInput, 'maxWidthPx'> {
+// *mode* (the generator input carries only the resolved px) and never `imagesFit`
+// (re-measured each session).
+export interface SlideshowSnapshot extends Omit<GenerateSlideshowInput, 'maxWidthPx' | 'imagesFit'> {
   maxWidthMode: MaxWidthMode
   customMaxWidthPx: number
 }
