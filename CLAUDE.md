@@ -7,8 +7,8 @@ Guidance for working in this repo.
 **Component Helper** — a Vite + React + TypeScript + Tailwind app that generates
 copy-paste HTML/CSS snippets for DNN (DotNetNuke) Text/HTML modules. It mirrors
 the architecture of the sister `heroHelper` repo. It's a *multi-tool* app; the
-tools today are the **Drawer** (`#/drawer`) and the **Card Helper** (`#/cards`).
-Both have an **Import** that recovers editable fields from previously generated HTML;
+tools today are the **Drawer** (`#/drawer`), the **Card Helper** (`#/cards`), and the
+**Slideshow** (`#/slideshow`). All three have an **Import** that recovers editable fields from previously generated HTML;
 when a generator's output changes, update its `parse*` importer and round-trip test too.
 
 The repo/app name is `componentHelper`; the working folder is `audienceHelper`.
@@ -16,8 +16,8 @@ The repo/app name is `componentHelper`; the working folder is `audienceHelper`.
 ## Architecture
 
 - `src/App.tsx` — shell: tool nav (`NAV_ITEMS`), header, footer. Add tools here.
-- `src/lib/useHashRoute.ts` — hash router. `Route` is currently just `'drawer'`;
-  widen the union + add a `readRoute` branch to add a tool (the heroHelper pattern).
+- `src/lib/useHashRoute.ts` — hash router. `Route` is `'drawer' | 'cards' | 'slideshow'`;
+  widen the union + add to `ROUTES` to add a tool (the heroHelper pattern).
 - `src/lib/drawer.ts` — **pure** generator (no React/DOM). `generateDrawerHtml`
   builds the `<style>` + markup; `generateDrawerPreviewHtml` wraps it in a full
   doc for the sandboxed iframe preview. Contains all escaping/sanitization.
@@ -86,6 +86,38 @@ The repo/app name is `componentHelper`; the working folder is `audienceHelper`.
   + webfonts (copied from the devDep) for that iframe link. Keep this version,
   `src/data/faCatalog.ts`, and the `@fortawesome/fontawesome-free` pin all matching
   the live site's FA version.
+- `src/lib/slideshow.ts` — **pure** Slideshow generator: a Bootstrap 4 carousel (the live
+  skin loads Bootstrap 4.3.1 + jQuery 3.7.1 on every page, so `data-ride="carousel"` runs
+  it — **no script ships**) plus one id-scoped `<style>`. Every slide shares one
+  `aspect-ratio` frame and the image is `object-fit: contain`, so a mismatched image is
+  letterboxed (blurred `.ss-bg` copy of the same file, or a solid color) instead of
+  changing the height. "Captions below" keeps every `.carousel-item` laid out
+  (`display:block; visibility:hidden` on inactive ones — Bootstrap's float stack already
+  overlaps them) so the slideshow is always as tall as its tallest slide; indicators and
+  arrows are pinned to the image with a %-margin / `aspect-ratio`. The thin-bar indicators
+  are Bootstrap's defaults on purpose — don't restyle them. Autoplay off is
+  `data-interval="false"` (keep `data-ride` so swipe works). A pause/play toggle was
+  dropped deliberately: Bootstrap's `data-slide="pause"`/`"cycle"` work from markup, but a
+  single toggle that shows its state needs JS, and two buttons were rejected.
+- `src/lib/parseSlideshow.ts` — Slideshow importer (jsdom test). Reads this tool's output
+  **and** the older hand-made `myCarousel` snippets on the live site (legacy → fresh id,
+  and an image `src` with markup glued on — e.g. `…%3d%3d style=` — is repaired). Test
+  fixtures are trimmed copies of the live Know Your World and SRAD carousels.
+- `src/components/SlideshowTool.tsx` — Slideshow UI: slides (image, required alt, optional
+  link/new tab, optional caption title/text), shape, letterbox, caption position,
+  autoplay; autosaved draft (`componentHelper-slideshow-draft`). Loads each image in the
+  parent to warn about low resolution (< 1,000px) or a ratio mismatch, and suggests a
+  ratio most images share. Its preview iframe is `sandbox="allow-scripts"` (no
+  same-origin) so the real carousel runs; the preview document posts its height back.
+  With a "null" origin the brand fonts need CORS — GitHub Pages sends it, the Vite dev
+  server doesn't (dev previews fall back to Arial). Root-relative image paths are shown
+  from `LIVE_SITE_ORIGIN` (`config.ts`) in the preview only. Slides with no image show
+  in the preview as a numbered placeholder SVG drawn at the chosen ratio
+  (`RenderOptions.placeholders`); they are **never** stored in state or emitted in the
+  copy output (tested), and the copy stays gated until a slide has a real image.
+- `public/vendor/` — **preview-only** Bootstrap 4.3.1 (`bootstrap.min.css`,
+  `bootstrap.bundle.min.js`) and jQuery 3.7.1, copied from the npm packages to match the
+  live site's versions. Never referenced by copy output; update if the skin upgrades.
 - `demo/` — the original standalone HTML demo and brand fonts. Reference only.
 
 ## Conventions
@@ -110,4 +142,5 @@ npm run dev | test | test:run | build | lint
 
 Always run `npm run test:run` and `npm run build` after touching the generators or
 their CSS — `src/lib/drawer.ts`, `src/templates/drawerCss.ts`, `src/lib/cards.ts`,
-`src/lib/parseCards.ts`, `src/lib/parseDrawer.ts`, `src/templates/cardsCss.ts`, or `src/templates/armyButtonsCss.ts`.
+`src/lib/parseCards.ts`, `src/lib/parseDrawer.ts`, `src/templates/cardsCss.ts`, `src/templates/armyButtonsCss.ts`,
+`src/lib/slideshow.ts`, or `src/lib/parseSlideshow.ts`.
