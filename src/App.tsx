@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import { DrawerTool } from './components/DrawerTool'
 import { CardsTool } from './components/CardsTool'
+import { SlideshowTool } from './components/SlideshowTool'
 import { useHashRoute, type Route } from './lib/useHashRoute'
 import { REPO_URL, HERO_IMAGE_URL, HERO_VIDEO_URL, SIDENAV_URL } from './lib/config'
 
@@ -17,11 +18,16 @@ const TOOLS: Record<Route, { label: string; blurb: string; Component: ComponentT
     blurb: 'Generate a responsive, brand-styled row of cards for a DNN Text/HTML module.',
     Component: CardsTool,
   },
+  slideshow: {
+    label: 'Slideshow Helper',
+    blurb: 'Generate a Bootstrap image slideshow that keeps one shape, for a DNN Text/HTML module.',
+    Component: SlideshowTool,
+  },
 }
 
 // Shared cross-app menu — kept in the same order across every sister helper
-// (Hero Image | Hero Video | Sidenav | Drawer | Cards). This app owns the
-// drawer/cards routes; the rest link out to the sibling apps.
+// (Hero Image | Hero Video | Sidenav | Drawer | Cards | Slideshow). This app owns the
+// drawer/cards/slideshow routes; the rest link out to the sibling apps.
 type NavItem =
   | { kind: 'route'; id: Route; label: string }
   | { kind: 'external'; id: string; label: string; href: string }
@@ -32,6 +38,7 @@ const NAV_ITEMS: NavItem[] = [
   { kind: 'external', id: 'sidenav', label: 'Sidenav', href: SIDENAV_URL },
   { kind: 'route', id: 'drawer', label: 'Drawer' },
   { kind: 'route', id: 'cards', label: 'Cards' },
+  { kind: 'route', id: 'slideshow', label: 'Slideshow' },
 ]
 
 export default function App() {
@@ -42,7 +49,7 @@ export default function App() {
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 flex flex-col">
       <div className="flex-1 w-full py-2 px-4">
 
-        {/* Nav: Hero Image | Hero Video | Sidenav | Drawer | Cards.
+        {/* Nav: Hero Image | Hero Video | Sidenav | Drawer | Cards | Slideshow.
             Two portal targets the active tool can render controls into: a centered
             slot (e.g. the Card Helper's open-file name + Save controls) and a right slot
             (each tool's Import button, plus Cards' Collections). */}

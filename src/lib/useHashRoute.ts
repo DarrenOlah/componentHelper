@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 
-// Tools are hash-routed (#/drawer, #/cards). Add a tool by extending Route and
+// Tools are hash-routed (#/drawer, #/cards, #/slideshow). Add a tool by extending Route and
 // the ROUTES list; readRoute() matches the hash against it, defaulting to 'drawer'.
-export type Route = 'drawer' | 'cards'
+export type Route = 'drawer' | 'cards' | 'slideshow'
 
-const ROUTES: Route[] = ['drawer', 'cards']
+const ROUTES: Route[] = ['drawer', 'cards', 'slideshow']
 
 function readRoute(): Route {
   const id = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]
