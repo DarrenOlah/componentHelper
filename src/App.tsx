@@ -53,7 +53,7 @@ export default function App() {
             Two portal targets the active tool can render controls into: a centered
             slot (e.g. the Card Helper's open-file name + Save controls) and a right slot
             (each tool's Import button, plus Cards' Collections). */}
-        <div className="relative mb-4 flex items-center justify-between gap-3">
+        <div className="relative mb-2 min-h-8 flex items-center justify-between gap-3">
           <nav className="text-sm" aria-label="Tool selector">
             {NAV_ITEMS.map((item, i) => (
               <span key={item.id}>
@@ -73,10 +73,10 @@ export default function App() {
         </div>
 
         {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-gray-900">{label}</h1>
-          <p className="mt-0.5 text-sm text-gray-500">{blurb}</p>
-        </div>
+        <header className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <h1 className="text-xl font-bold text-gray-900">{label}</h1>
+          <p className="text-sm text-gray-500">{blurb}</p>
+        </header>
 
         <Component />
 
