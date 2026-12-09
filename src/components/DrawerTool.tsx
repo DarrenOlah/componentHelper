@@ -13,6 +13,7 @@ import {
   DEFAULT_VPOS_PERCENT,
   vposAnchor,
   type PanelWidthMode,
+  coerceDrawerDraft,
   type GenerateDrawerInput,
 } from '../lib/drawer'
 import { parseDrawerHtml } from '../lib/parseDrawer'
@@ -20,8 +21,11 @@ import { SectionLabel } from './SectionLabel'
 import { MissingFields } from './MissingFields'
 import { ImportButton, type ImportParseResult } from './ImportButton'
 import { ColorField, tabTextFor } from './ColorField'
+import { ToolActions } from './ToolActions'
 
 const LABEL_STORAGE_KEY = 'componentHelper-drawer-label'
+// The working drawer autosaves (debounced) so a refresh or tool switch restores it.
+const DRAFT_KEY = 'componentHelper-drawer-draft'
 
 interface DrawerLink {
   id: number
@@ -50,10 +54,9 @@ function makeLink(href = '', text = ''): DrawerLink {
   return { id: nextLinkId++, href, text }
 }
 
-function initialState(): DrawerState {
+// The look settings, at their defaults ("Reset settings" restores these only).
+function defaultSettings(): Omit<DrawerState, 'label' | 'links'> {
   return {
-    label: localStorage.getItem(LABEL_STORAGE_KEY) ?? 'Audiences',
-    links: [makeLink(), makeLink(), makeLink()],
     tabColor: DEFAULT_TAB_COLOR,
     tabTextColor: DEFAULT_TAB_TEXT_COLOR,
     borderColor: DEFAULT_BORDER_COLOR,
@@ -65,6 +68,33 @@ function initialState(): DrawerState {
     panelWidthRem: DEFAULT_PANEL_WIDTH_REM,
     panelMaxWidthRem: null,
   }
+}
+
+// A blank drawer: the saved label, three empty link rows, default settings.
+function freshState(): DrawerState {
+  return {
+    label: localStorage.getItem(LABEL_STORAGE_KEY) ?? 'Audiences',
+    links: [makeLink(), makeLink(), makeLink()],
+    ...defaultSettings(),
+  }
+}
+
+// The autosaved draft when there is one, else a blank drawer.
+function initialState(): DrawerState {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY)
+    const draft = raw ? coerceDrawerDraft(JSON.parse(raw)) : null
+    if (draft) {
+      return { ...draft, links: draft.links.length ? draft.links.map(l => makeLink(l.href, l.text)) : [makeLink()] }
+    }
+  } catch {
+    // unreadable draft → start fresh
+  }
+  return freshState()
+}
+
+function toDraft(s: DrawerState): GenerateDrawerInput {
+  return { ...s, links: s.links.map(({ href, text }) => ({ href, text })) }
 }
 
 const inputCls =
@@ -193,16 +223,31 @@ export function DrawerTool() {
     })
   }
 
-  const handleReset = () => {
-    setState(initialState())
+  // Autosave the working drawer (debounced).
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(toDraft(state)))
+      } catch {
+        // storage full or blocked → keep working without autosave
+      }
+    }, 400)
+    return () => clearTimeout(t)
+  }, [state])
+
+  const handleStartOver = () => {
+    localStorage.removeItem(DRAFT_KEY)
+    setState(freshState())
     setCopied(false)
   }
 
+  // Reset only the look (colors, position, widths), keeping the label and links.
+  const handleResetSettings = () => setState(s => ({ ...s, ...defaultSettings() }))
+
   // ---- import (parse pasted HTML back into the editor) ----
   // Anything beyond the saved label counts as work worth confirming before replacing.
-  const fresh = initialState()
-  const isPristine =
-    links.every(l => l.href.trim() === '' && l.text.trim() === '') &&
+  const fresh = defaultSettings()
+  const settingsAreDefault =
     tabColor === fresh.tabColor &&
     tabTextColor === fresh.tabTextColor &&
     borderColor === fresh.borderColor &&
@@ -213,6 +258,7 @@ export function DrawerTool() {
     panelWidthMode === fresh.panelWidthMode &&
     panelWidthRem === fresh.panelWidthRem &&
     panelMaxWidthRem === fresh.panelMaxWidthRem
+  const isPristine = links.every(l => l.href.trim() === '' && l.text.trim() === '') && settingsAreDefault
 
   const parseImport = (raw: string): ImportParseResult<GenerateDrawerInput> => {
     const parsed = parseDrawerHtml(raw)
@@ -296,6 +342,15 @@ export function DrawerTool() {
   )
 
   return (
+    <>
+    <ToolActions
+      canDiscard={!isPristine}
+      onDiscard={handleStartOver}
+      discardWhat="this drawer’s label, links, and settings"
+      onResetSettings={handleResetSettings}
+      canResetSettings={!settingsAreDefault}
+      resetHint="Colors, vertical position, and widths go back to their defaults. The label and links are kept."
+    />
     <div className="flex flex-col xl:flex-row gap-4 items-start">
 
       {navSlot &&
@@ -602,14 +657,6 @@ export function DrawerTool() {
                   {html}
                 </pre>
               </div>
-              <div className="mt-3 flex justify-end">
-                <button
-                  onClick={handleReset}
-                  className="px-4 py-1.5 bg-gray-800 text-white rounded-lg font-medium text-xs hover:bg-gray-700 transition-colors"
-                >
-                  Start over
-                </button>
-              </div>
             </>
           ) : (
             <MissingFields
@@ -643,5 +690,6 @@ export function DrawerTool() {
       )}
 
     </div>
+    </>
   )
 }

@@ -60,6 +60,13 @@ The repo/app name is `componentHelper`; the working folder is `audienceHelper`.
   tool's output panel: a gray hint until the user has typed something (`started`), then
   a red list of what's still missing. Each tool computes its own `missing` list; once
   `started`, the output card is no longer faded. **heroHelper has a copy** — keep in sync.
+- `src/components/ToolActions.tsx` — the tool-wide **Reset settings** (look only, keeps content;
+  disabled at defaults) and **Discard and start over** (inline confirmation, disabled when there's
+  nothing to lose), pinned above step 1 in every tool. **heroHelper and sidenavHelper have copies** —
+  keep them in sync.
+- Every tool autosaves a draft to localStorage (debounced) and Discard clears it:
+  `componentHelper-drawer-draft` (validated by `coerceDrawerDraft`), `componentHelper-cards-draft`,
+  `componentHelper-slideshow-draft`.
 - `public/fonts/` — brand G.I. `woff2` fonts, served at `base`. Loaded via
   `@font-face` **into the preview iframe only** (`generateDrawerPreviewHtml`), so
   the preview renders in the real typeface; the copy output stays `@font-face`-free.

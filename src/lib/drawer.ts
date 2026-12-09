@@ -201,3 +201,34 @@ ${generateDrawerHtml(input, opts)}
 </body>
 </html>`
 }
+
+// ---- Draft persistence -----------------------------------------------------
+// Validates a draft read back from localStorage; anything malformed falls back to
+// the defaults field by field. null when it isn't a drawer draft at all.
+function isObj(x: unknown): x is Record<string, unknown> {
+  return typeof x === 'object' && x !== null && !Array.isArray(x)
+}
+function str(x: unknown, fallback: string): string {
+  return typeof x === 'string' ? x : fallback
+}
+function num(x: unknown, fallback: number): number {
+  return typeof x === 'number' && Number.isFinite(x) ? x : fallback
+}
+
+export function coerceDrawerDraft(raw: unknown): GenerateDrawerInput | null {
+  if (!isObj(raw) || !Array.isArray(raw.links)) return null
+  return {
+    label: str(raw.label, 'Audiences'),
+    links: raw.links.filter(isObj).map(l => ({ href: str(l.href, ''), text: str(l.text, '') })),
+    tabColor: str(raw.tabColor, DEFAULT_TAB_COLOR),
+    tabTextColor: str(raw.tabTextColor, DEFAULT_TAB_TEXT_COLOR),
+    borderColor: str(raw.borderColor, DEFAULT_BORDER_COLOR),
+    panelColor: str(raw.panelColor, DEFAULT_PANEL_COLOR),
+    linkColor: str(raw.linkColor, DEFAULT_LINK_COLOR),
+    vposPercent: num(raw.vposPercent, DEFAULT_VPOS_PERCENT),
+    tabWidthRem: num(raw.tabWidthRem, DEFAULT_TAB_WIDTH_REM),
+    panelWidthMode: raw.panelWidthMode === 'fixed' ? 'fixed' : 'auto',
+    panelWidthRem: num(raw.panelWidthRem, DEFAULT_PANEL_WIDTH_REM),
+    panelMaxWidthRem: raw.panelMaxWidthRem === null ? null : num(raw.panelMaxWidthRem, 24),
+  }
+}

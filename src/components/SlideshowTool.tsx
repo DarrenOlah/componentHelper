@@ -38,6 +38,7 @@ import { safeImageSrc, IMAGE_PLACEHOLDER } from '../lib/sanitize'
 import { LIVE_SITE_ORIGIN } from '../lib/config'
 import { SectionLabel } from './SectionLabel'
 import { MissingFields } from './MissingFields'
+import { ToolActions } from './ToolActions'
 import { ImportButton, type ImportParseResult } from './ImportButton'
 import { ColorField } from './ColorField'
 
@@ -257,9 +258,9 @@ export function SlideshowTool() {
   // Nothing typed into any slide and every setting at its default: safe to replace
   // without asking (Import) or confirming (Start over).
   const defaults = defaultSettings()
+  const settingsAreDefault = (Object.keys(defaults) as (keyof typeof defaults)[]).every(k => state[k] === defaults[k])
   const isPristine =
-    slides.every(s => !s.imageSrc && !s.imageAlt && !s.href && !s.newTab && !s.title && !s.text) &&
-    (Object.keys(defaults) as (keyof typeof defaults)[]).every(k => state[k] === defaults[k])
+    slides.every(s => !s.imageSrc && !s.imageAlt && !s.href && !s.newTab && !s.title && !s.text) && settingsAreDefault
   const srcs = slides.map(s => checkableSrc(s.imageSrc))
   const imageInfo = useImageInfo(srcs.filter((u): u is string => u !== null))
   const infoFor = (i: number): ImageInfo | undefined => {
@@ -378,7 +379,6 @@ export function SlideshowTool() {
 
   // Start over: a blank slideshow with a fresh id.
   const handleStartOver = () => {
-    if (!isPristine && !window.confirm('Start over? This clears every slide and setting.')) return
     setState(initialState())
     setFocusIdx(0)
     setCopied(false)
@@ -481,6 +481,15 @@ export function SlideshowTool() {
   const thumbSrc = (i: number) => srcs[i] ?? null
 
   return (
+    <>
+    <ToolActions
+      canDiscard={!isPristine || slides.length !== 2}
+      onDiscard={handleStartOver}
+      discardWhat="every slide and setting"
+      onResetSettings={handleResetSettings}
+      canResetSettings={!settingsAreDefault}
+      resetHint="Shape, letterbox, max width, captions, and autoplay go back to their defaults. Your slides are kept."
+    />
     <div className="flex flex-col xl:flex-row gap-4 items-start">
       {navSlot &&
         createPortal(
@@ -869,22 +878,6 @@ export function SlideshowTool() {
               idle="Add an image and alt text to each slide to generate the code."
             />
           )}
-          <div className="mt-3 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={handleResetSettings}
-              className="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-600 font-medium text-xs hover:bg-gray-50"
-            >
-              Reset settings
-            </button>
-            <button
-              type="button"
-              onClick={handleStartOver}
-              className="px-4 py-1.5 bg-gray-800 text-white rounded-lg font-medium text-xs hover:bg-gray-700 transition-colors"
-            >
-              Start over
-            </button>
-          </div>
         </div>
       </div>
       {/* ── END COLUMN 3 ── */}
@@ -906,5 +899,6 @@ export function SlideshowTool() {
         </div>
       )}
     </div>
+    </>
   )
 }

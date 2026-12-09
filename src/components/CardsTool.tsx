@@ -33,6 +33,7 @@ import { parseCardsImport } from '../lib/parseCards'
 import { ImportButton, type ImportParseResult } from './ImportButton'
 import { SectionLabel } from './SectionLabel'
 import { MissingFields } from './MissingFields'
+import { ToolActions } from './ToolActions'
 import { ColorField, tabTextFor } from './ColorField'
 import IconPicker from './IconPicker'
 
@@ -908,6 +909,15 @@ export function CardsTool() {
           navCenter,
         )}
 
+      <ToolActions
+        canDiscard={started || !settingsAreDefault || loadedId !== null}
+        onDiscard={handleReset}
+        discardWhat={loadedId ? 'the editor’s cards and settings (the saved collection is kept)' : 'every card and setting'}
+        onResetSettings={handleResetSettings}
+        canResetSettings={!settingsAreDefault}
+        resetHint="Type, layout, and colors go back to their defaults. Your cards are kept."
+      />
+
       <div ref={editorRowRef} className="flex flex-col xl:flex-row gap-4 items-start">
 
       {/* ── COLUMN 1: Type & layout + Colors ── */}
@@ -915,19 +925,7 @@ export function CardsTool() {
 
         {/* Section 1: Type & layout */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <SectionLabel number={1} title="Type & layout" done={true} />
-            {!settingsAreDefault && (
-              <button
-                type="button"
-                onClick={handleResetSettings}
-                title="Reset type, layout, and colors to defaults (keeps your cards)"
-                className="mb-3 shrink-0 text-xs font-medium text-gray-500 hover:text-blue-600 hover:underline"
-              >
-                ↺ Reset settings
-              </button>
-            )}
-          </div>
+          <SectionLabel number={1} title="Type & layout" done={true} />
 
           <label className="block text-xs font-medium text-gray-700 mb-1">Card type</label>
           <div className="grid grid-cols-3 gap-2">
@@ -1539,14 +1537,6 @@ export function CardsTool() {
                 <pre className="p-3 text-xs text-green-300 overflow-x-auto overflow-y-auto whitespace-pre font-mono leading-relaxed" style={{ maxHeight: '500px' }}>
                   {html}
                 </pre>
-              </div>
-              <div className="mt-3 flex justify-end">
-                <button
-                  onClick={handleReset}
-                  className="px-4 py-1.5 bg-gray-800 text-white rounded-lg font-medium text-xs hover:bg-gray-700 transition-colors"
-                >
-                  Start over
-                </button>
               </div>
             </>
           ) : (
