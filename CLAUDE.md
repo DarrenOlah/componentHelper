@@ -56,6 +56,10 @@ The repo/app name is `componentHelper`; the working folder is `audienceHelper`.
   any `notes` (defaulted/skipped fields) or a `replaceWarning` (unsaved work) show a
   review step first, so nothing changes before the user sees the caveats.
   **heroHelper has a copy** of this component — keep the two in sync.
+- `src/components/MissingFields.tsx` — shared "why is there no code yet" notice for each
+  tool's output panel: a gray hint until the user has typed something (`started`), then
+  a red list of what's still missing. Each tool computes its own `missing` list; once
+  `started`, the output card is no longer faded. **heroHelper has a copy** — keep in sync.
 - `public/fonts/` — brand G.I. `woff2` fonts, served at `base`. Loaded via
   `@font-face` **into the preview iframe only** (`generateDrawerPreviewHtml`), so
   the preview renders in the real typeface; the copy output stays `@font-face`-free.

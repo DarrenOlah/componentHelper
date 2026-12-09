@@ -37,6 +37,7 @@ import { parseSlideshowHtml, type SlideshowImport } from '../lib/parseSlideshow'
 import { safeImageSrc, IMAGE_PLACEHOLDER } from '../lib/sanitize'
 import { LIVE_SITE_ORIGIN } from '../lib/config'
 import { SectionLabel } from './SectionLabel'
+import { MissingFields } from './MissingFields'
 import { ImportButton, type ImportParseResult } from './ImportButton'
 import { ColorField } from './ColorField'
 
@@ -276,11 +277,15 @@ export function SlideshowTool() {
   // (Image-less slides still preview as placeholders.)
   const missing = slides
     .map((s, i) => {
-      const parts = [!s.imageSrc.trim() && 'image', !s.imageAlt.trim() && 'alt text'].filter(Boolean)
-      return parts.length ? `slide ${i + 1} (${parts.join(', ')})` : ''
+      const noImage = !s.imageSrc.trim()
+      const noAlt = !s.imageAlt.trim()
+      const what = noImage && noAlt ? 'an image and alt text' : noImage ? 'an image' : noAlt ? 'alt text' : ''
+      return what ? `Add ${what} to slide ${i + 1}.` : ''
     })
     .filter(Boolean)
   const isComplete = missing.length === 0
+  // Anything typed into any slide (settings alone don't count).
+  const started = slides.some(s => [s.imageSrc, s.imageAlt, s.href, s.title, s.text].some(v => v.trim() !== ''))
 
   // The preview shows every slide (image-less ones as placeholders), so it can start
   // on exactly the slide being edited.
@@ -858,9 +863,11 @@ export function SlideshowTool() {
               </div>
             </>
           ) : (
-            <p className="text-xs text-gray-400">
-              Every slide needs an image and alt text. Still missing: {missing.join('; ')}.
-            </p>
+            <MissingFields
+              started={started}
+              missing={missing}
+              idle="Add an image and alt text to each slide to generate the code."
+            />
           )}
           <div className="mt-3 flex justify-end gap-2">
             <button

@@ -32,6 +32,7 @@ import {
 import { parseCardsImport } from '../lib/parseCards'
 import { ImportButton, type ImportParseResult } from './ImportButton'
 import { SectionLabel } from './SectionLabel'
+import { MissingFields } from './MissingFields'
 import { ColorField, tabTextFor } from './ColorField'
 import IconPicker from './IconPicker'
 
@@ -435,6 +436,24 @@ export function CardsTool() {
     c.buttonHref.trim() !== '' && (type === 'lockup' ? c.heading.trim() !== '' : c.buttonText.trim() !== ''),
   )
   const isComplete = cards.length > 0 && validCards.length === cards.length
+  // Anything typed into any card counts as having started.
+  const started = cards.some(c =>
+    [c.imageSrc, c.imageAlt, c.iconClass, c.heading, c.body, c.buttonText, c.ctaText, c.buttonHref].some(v => v.trim() !== ''),
+  )
+  // What's still needed: each card's link label (a lockup's name, else its button
+  // text) and its URL.
+  const labelName = type === 'lockup' ? 'a name' : 'button text'
+  const missing =
+    cards.length === 0
+      ? ['Add a card.']
+      : cards
+          .map((c, i) => {
+            const noLabel = (type === 'lockup' ? c.heading : c.buttonText).trim() === ''
+            const noHref = c.buttonHref.trim() === ''
+            const what = noLabel && noHref ? `${labelName} and a URL` : noLabel ? labelName : noHref ? 'a URL' : ''
+            return what ? `Add ${what} to card ${i + 1}.` : ''
+          })
+          .filter(Boolean)
 
   // Whether the look-settings (type/layout/colors) are already at their defaults —
   // used to hide the "Reset settings" affordance when there's nothing to reset
@@ -1500,7 +1519,7 @@ export function CardsTool() {
 
         {/* Generated HTML */}
         <div className={`bg-white rounded-xl shadow-sm border p-4 transition-opacity
-          ${isComplete ? 'border-gray-100 opacity-100' : 'border-gray-100 opacity-50 pointer-events-none'}`}>
+          ${isComplete || started ? 'border-gray-100 opacity-100' : 'border-gray-100 opacity-50 pointer-events-none'}`}>
           <SectionLabel number={4} title="Your HTML code" done={false} />
 
           {isComplete ? (
@@ -1531,11 +1550,15 @@ export function CardsTool() {
               </div>
             </>
           ) : (
-            <p className="text-xs text-gray-400">
-              {type === 'lockup'
-                ? 'Give every card a name and a URL to generate the code.'
-                : 'Give every card button text and a URL to generate the code.'}
-            </p>
+            <MissingFields
+              started={started}
+              missing={missing}
+              idle={
+                type === 'lockup'
+                  ? 'Give every card a name and a URL to generate the code.'
+                  : 'Give every card button text and a URL to generate the code.'
+              }
+            />
           )}
         </div>
 

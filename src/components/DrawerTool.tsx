@@ -17,6 +17,7 @@ import {
 } from '../lib/drawer'
 import { parseDrawerHtml } from '../lib/parseDrawer'
 import { SectionLabel } from './SectionLabel'
+import { MissingFields } from './MissingFields'
 import { ImportButton, type ImportParseResult } from './ImportButton'
 import { ColorField, tabTextFor } from './ColorField'
 
@@ -95,6 +96,24 @@ export function DrawerTool() {
   const validLinks = links.filter(l => l.href.trim() !== '' && l.text.trim() !== '')
   const hasLink = validLinks.length > 0
   const isComplete = hasLabel && hasLink
+  // Anything typed beyond the default label counts as having started.
+  const started = label.trim() !== 'Audiences' || links.some(l => l.href.trim() !== '' || l.text.trim() !== '')
+  // What's still needed before code is generated. Without a complete link, point at
+  // the half-filled ones (those are what's blocking), else ask for a first link.
+  const missing: string[] = []
+  if (!hasLabel) missing.push('Enter the tab label.')
+  if (!hasLink) {
+    const partial = links
+      .map((l, i) =>
+        l.text.trim() && !l.href.trim()
+          ? `Add a URL to link ${i + 1}.`
+          : !l.text.trim() && l.href.trim()
+            ? `Add link text to link ${i + 1}.`
+            : '',
+      )
+      .filter(Boolean)
+    missing.push(...(partial.length ? partial : ['Add at least one link with text and a URL.']))
+  }
   const isCustomVpos = !VPOS_PRESETS.some(p => p.value === vposPercent)
   // Near the top/bottom edge the generator pins the tab to that edge instead of
   // centering it, so it can't be clipped off-screen on short viewports.
@@ -562,7 +581,7 @@ export function DrawerTool() {
       {/* ── COLUMN 4: HTML output ── */}
       <div className="w-full xl:w-96 shrink-0">
         <div className={`bg-white rounded-xl shadow-sm border p-4 transition-opacity
-          ${isComplete ? 'border-gray-100 opacity-100' : 'border-gray-100 opacity-50 pointer-events-none'}`}>
+          ${isComplete || started ? 'border-gray-100 opacity-100' : 'border-gray-100 opacity-50 pointer-events-none'}`}>
           <SectionLabel number={6} title="Your HTML code" done={false} />
 
           {isComplete ? (
@@ -593,9 +612,11 @@ export function DrawerTool() {
               </div>
             </>
           ) : (
-            <p className="text-xs text-gray-400">
-              Enter a tab label and at least one link (text + URL) to generate the code.
-            </p>
+            <MissingFields
+              started={started}
+              missing={missing}
+              idle="Enter a tab label and at least one link (text + URL) to generate the code."
+            />
           )}
         </div>
       </div>{/* ── END COLUMN 4 ── */}
